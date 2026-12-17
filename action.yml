@@ -1,0 +1,55 @@
+name: Probe Triage (Playwright PR Commenter)
+description: Automatically triage Playwright CI failures in pull requests (Real Bug vs. Flake vs. Env) with trace links, screenshot refs, and flake quarantine tags.
+branding:
+  icon: check-circle
+  color: green
+inputs:
+  report-path:
+    description: Path to Playwright JSON report (e.g. playwright-report/results.json)
+    required: true
+  quarantine-file:
+    description: Optional newline-delimited list of quarantined test keys
+    required: false
+    default: .probe/quarantine.txt
+  artifact-url:
+    description: Optional URL to uploaded Playwright traces/screenshots artifact (defaults to workflow run URL)
+    required: false
+    default: ''
+  kev-url:
+    description: Optional Probe Kev triage endpoint URL (falls back to local heuristics if unset/unreachable)
+    required: false
+    default: ''
+  post-comment:
+    description: Upsert a concise triage comment on the triggering pull request
+    required: false
+    default: 'true'
+  sla-note:
+    description: Show the Probe <4-hr flake-fix SLA managed QA footer
+    required: false
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Install probe-triage
+      shell: bash
+      run: python -m pip install --no-deps --disable-pip-version-check "$GITHUB_ACTION_PATH"
+    - name: Triage Playwright failures and comment on PR
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        INPUT_REPORT: ${{ inputs.report-path }}
+        INPUT_QUARANTINE: ${{ inputs.quarantine-file }}
+        INPUT_ARTIFACT_URL: ${{ inputs.artifact-url }}
+        INPUT_KEV_URL: ${{ inputs.kev-url }}
+        INPUT_POST_COMMENT: ${{ inputs.post-comment }}
+        INPUT_SLA_NOTE: ${{ inputs.sla-note }}
+      run: |
+        ARGS=(--report "$INPUT_REPORT" --quarantine-file "$INPUT_QUARANTINE" --write-summary)
+        if [ -n "$INPUT_ARTIFACT_URL" ]; then ARGS+=(--artifact-url "$INPUT_ARTIFACT_URL"); fi
+        if [ -n "$INPUT_KEV_URL" ]; then ARGS+=(--kev-url "$INPUT_KEV_URL"); fi
+        if [ "$INPUT_POST_COMMENT" = "true" ]; then ARGS+=(--post-comment); fi
+        if [ "$INPUT_SLA_NOTE" != "true" ]; then ARGS+=(--no-sla-note); fi
+        probe-triage "${ARGS[@]}"
